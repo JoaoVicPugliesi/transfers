@@ -1,0 +1,10 @@
+create role anon; create role authenticated; create role service_role bypassrls;
+create type status as enum('pending','concluded','delayed');
+create type role as enum('admin','user');
+create table users(id uuid primary key default gen_random_uuid(),username varchar unique,password varchar,role role);
+create table transfers(id uuid primary key default gen_random_uuid(),name varchar,plate varchar,vehicle varchar,code varchar,created_by varchar references users(username) on update cascade,initial_date timestamp,term_date timestamp,final_date timestamp,status status default 'pending');
+create table transfer_users(user_id uuid references users,transfer_id uuid references transfers,primary key(user_id,transfer_id));
+create table observations(id uuid primary key default gen_random_uuid(),transfer_id uuid references transfers,title varchar,description text,initial_date timestamp,term_date timestamp,final_date timestamp,status status default 'pending');
+create table notifications(id uuid primary key default gen_random_uuid(),transfer_id uuid references transfers,generated_by uuid not null references users,content varchar,created_at timestamp);
+create table user_notifications(user_id uuid references users,notification_id uuid references notifications,is_viewed boolean default false,notified_at timestamp,viewed_at timestamp,primary key(user_id,notification_id));
+grant all on all tables in schema public to service_role;
