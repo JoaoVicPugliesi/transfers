@@ -140,11 +140,11 @@ function useLive(url: string, version: number, ms = 10000) {
 function Brand() {
   return (
     <div className="brand">
-      <img
-        alt="Alencar Motors"
-        src="https://res.cloudinary.com/dibxo0toz/image/upload/v1788891274/alencar_motors_logo.svg"
-      />
-      <span>TRANSFERÊNCIAS</span>
+      <CarFront aria-hidden="true" />
+      <div>
+        <b>Alencar Motors</b>
+        <small>Transferências</small>
+      </div>
     </div>
   );
 }
