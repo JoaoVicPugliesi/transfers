@@ -103,7 +103,9 @@ async function api(url: string, body?: any, method = body ? "POST" : "GET") {
     headers: { "Content-Type": "application/json", "X-Transfers": "1" },
     body: JSON.stringify(body),
   });
-  const data = await r.json();
+  const data = await r.json().catch(() => {
+    throw Error("O serviço não respondeu como esperado. Tente novamente.");
+  });
   if (!r.ok) {
     if (r.status === 401 && url !== "login")
       window.dispatchEvent(new Event("expired"));
@@ -186,6 +188,43 @@ function Empty({ error }: { error?: string }) {
     </div>
   );
 }
+function Feedback({
+  message,
+  success = false,
+  dismiss,
+}: {
+  message: string;
+  success?: boolean;
+  dismiss?: () => void;
+}) {
+  return (
+    <div
+      className={
+        "feedback " +
+        (success ? "positive" : "negative") +
+        (dismiss ? " toast" : "")
+      }
+      role={success ? "status" : "alert"}
+    >
+      {success ? <CircleCheck aria-hidden /> : <TriangleAlert aria-hidden />}
+      <span>{message}</span>
+      {dismiss && (
+        <button
+          type="button"
+          className="icon"
+          aria-label="Fechar aviso"
+          onClick={dismiss}
+        >
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+const failure = (e: unknown) =>
+  e instanceof Error && !(e instanceof TypeError)
+    ? e.message
+    : "Não foi possível conectar. Confira sua conexão e tente novamente.";
 function Login({ done }: { done: (u: User) => void }) {
   const [visible, show] = state(false);
   const [error, set] = state(""),
@@ -212,6 +251,7 @@ function Login({ done }: { done: (u: User) => void }) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          set("");
           wait(true);
           try {
             done(
@@ -221,7 +261,7 @@ function Login({ done }: { done: (u: User) => void }) {
               ),
             );
           } catch (e: any) {
-            set(e.message);
+            set(failure(e));
           } finally {
             wait(false);
           }
@@ -250,11 +290,7 @@ function Login({ done }: { done: (u: User) => void }) {
             {visible ? <EyeOff /> : <Eye />}
           </button>
         </div>
-        {error && (
-          <p role="alert" className="danger">
-            {error}
-          </p>
-        )}
+        {error && <Feedback message={error} />}
         <button type="submit" disabled={busy}>
           {busy ? "Entrando…" : "Entrar"} <ArrowRight />
         </button>
@@ -548,7 +584,12 @@ function Listing({ rows }: { rows: Transfer[] }) {
     </article>
   );
 }
-type Action = (path: string, body: any, method?: string) => Promise<any>;
+type Action = (
+  path: string,
+  body: any,
+  method?: string,
+  onError?: (message: string) => void,
+) => Promise<any>;
 type Open = (v: any) => void;
 function Chat({ data, me, act }: { data: any; me: User; act: Action }) {
   const end = useRef<HTMLDivElement>(null),
@@ -896,6 +937,9 @@ function Dialog({
   const { kind, title, t, u, o, follow } = form,
     [busy, set] = state(false);
   const ref = useRef<HTMLDialogElement>(null);
+  const [error, report] = state("");
+  const [deactivating, ask] = state(false);
+  const warning = kind === "dismiss" || deactivating;
   effect(() => {
     ref.current?.showModal();
   }, []);
@@ -909,13 +953,15 @@ function Dialog({
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
+    report("");
     const fd = new FormData(e.currentTarget),
       body: any = Object.fromEntries(fd);
     let { url, method } = form;
     if (kind === "transfer") {
       body.participants = fd.getAll("participants");
       if (!body.participants.length)
-        return alert("Selecione ao menos um participante.");
+        return report("Selecione ao menos um participante.");
       if (follow) body.previous = t.id;
       url = t && !follow ? "transfers/" + t.id : "transfers";
       method = t && !follow ? "PUT" : "POST";
@@ -924,19 +970,14 @@ function Dialog({
       if (kind === "user") body.active = fd.has("active");
       url = kind === "profile" ? "me" : u ? "users/" + u.id : "users";
       method = u ? "PUT" : "POST";
-      if (
-        u?.active &&
-        !body.active &&
-        kind === "user" &&
-        !window.confirm("Desativar este usuário?")
-      )
-        return;
+      if (u?.active && !body.active && kind === "user" && !deactivating)
+        return ask(true);
     } else if (kind === "obs") {
       method = o ? "PUT" : "POST";
       if (body.due.length === 16) body.due += ":00";
     }
     set(true);
-    const res = await act(url, body, method);
+    const res = await act(url, body, method, report);
     set(false);
     if (res) {
       close();
@@ -947,162 +988,204 @@ function Dialog({
         !url.includes("observations")
       )
         go("transferencias");
-      if (kind === "profile") location.reload();
     }
   }
   return (
-    <dialog ref={ref} onCancel={close}>
+    <dialog
+      ref={ref}
+      aria-labelledby="dialog-title"
+      onCancel={(e) => (busy ? e.preventDefault() : close())}
+    >
       <form onSubmit={submit}>
         <div className="row">
-          <h2>{title}</h2>
-          <button type="button" className="icon" onClick={close}>
+          <h2 id="dialog-title">
+            {deactivating ? "Desativar " + u.username + "?" : title}
+          </h2>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label="Fechar"
+            className="icon"
+            onClick={close}
+          >
             <X />
           </button>
         </div>
-        {kind === "transfer" ? (
-          <>
-            <label>
-              Cliente
-              <input
-                required
-                name="name"
-                defaultValue={t?.name}
-                maxLength={100}
-              />
-            </label>
-            <label>
-              Vendedor responsável
-              <input
-                name="seller"
-                maxLength={100}
-                defaultValue={t?.seller ?? ""}
-                placeholder="Nome do vendedor (opcional)"
-              />
-            </label>
-            <label>
-              Veículo
-              <input
-                required
-                name="vehicle"
-                defaultValue={t?.vehicle}
-                maxLength={25}
-              />
-            </label>
-            <div className="split">
+        {warning && (
+          <p role="status">
+            {deactivating
+              ? "O usuário perderá acesso e as sessões abertas serão encerradas."
+              : "Esta notificação será removida da sua lista."}
+          </p>
+        )}
+        <div className="dialog-fields" hidden={warning}>
+          {kind === "dismiss" ? null : kind === "transfer" ? (
+            <>
               <label>
-                Placa
+                Cliente
                 <input
                   required
-                  name="plate"
-                  defaultValue={t?.plate}
-                  pattern="[a-zA-Z]{3}[0-9][a-zA-Z0-9][0-9]{2}"
-                  placeholder="ABC1D23"
+                  name="name"
+                  defaultValue={t?.name}
+                  maxLength={100}
                 />
               </label>
               <label>
-                Código
+                Vendedor responsável
                 <input
-                  required
-                  name="code"
-                  defaultValue={follow ? code : t?.code || code}
-                  maxLength={60}
+                  name="seller"
+                  maxLength={100}
+                  defaultValue={t?.seller ?? ""}
+                  placeholder="Nome do vendedor (opcional)"
                 />
               </label>
-            </div>
-            <b>Participantes</b>
-            <div className="checks">
-              {users
-                .filter((u) => u.active)
-                .map((u) => (
-                  <label key={u.id}>
+              <label>
+                Veículo
+                <input
+                  required
+                  name="vehicle"
+                  defaultValue={t?.vehicle}
+                  maxLength={25}
+                />
+              </label>
+              <div className="split">
+                <label>
+                  Placa
+                  <input
+                    required
+                    name="plate"
+                    defaultValue={t?.plate}
+                    pattern="[a-zA-Z]{3}[0-9][a-zA-Z0-9][0-9]{2}"
+                    placeholder="ABC1D23"
+                  />
+                </label>
+                <label>
+                  Código
+                  <input
+                    required
+                    name="code"
+                    defaultValue={follow ? code : t?.code || code}
+                    maxLength={60}
+                  />
+                </label>
+              </div>
+              <b>Participantes</b>
+              <div className="checks">
+                {users
+                  .filter((u) => u.active)
+                  .map((u) => (
+                    <label key={u.id}>
+                      <input
+                        type="checkbox"
+                        name="participants"
+                        value={u.id}
+                        defaultChecked={t?.participants.some(
+                          (p: User) => p.id === u.id,
+                        )}
+                      />
+                      {u.username}
+                    </label>
+                  ))}
+              </div>
+              <small>Prazo automático de 20 dias corridos.</small>
+            </>
+          ) : kind === "obs" ? (
+            <>
+              <label>
+                Título
+                <input required name="title" defaultValue={o?.title} />
+              </label>
+              <label>
+                Descrição
+                <textarea
+                  required
+                  name="description"
+                  defaultValue={o?.description}
+                />
+              </label>
+              <label>
+                Prazo
+                <input
+                  required
+                  name="due"
+                  type="datetime-local"
+                  defaultValue={o?.term_date.slice(0, 16)}
+                />
+              </label>
+            </>
+          ) : kind === "confirm" ? (
+            <label>
+              Confirme sua senha para continuar
+              <input required name="password" type="password" />
+            </label>
+          ) : (
+            <>
+              <label>
+                Usuário
+                <input required name="username" defaultValue={u?.username} />
+              </label>
+              {kind === "user" ? (
+                <>
+                  <label>
+                    Perfil
+                    <select name="role" defaultValue={u?.role}>
+                      <option value="user">Usuário</option>
+                      <option value="admin">Administrador</option>
+                    </select>
+                  </label>
+                  <label className="flex">
                     <input
                       type="checkbox"
-                      name="participants"
-                      value={u.id}
-                      defaultChecked={t?.participants.some(
-                        (p: User) => p.id === u.id,
-                      )}
+                      name="active"
+                      defaultChecked={u?.active ?? true}
                     />
-                    {u.username}
+                    Ativo
                   </label>
-                ))}
-            </div>
-            <small>Prazo automático de 20 dias corridos.</small>
-          </>
-        ) : kind === "obs" ? (
-          <>
-            <label>
-              Título
-              <input required name="title" defaultValue={o?.title} />
-            </label>
-            <label>
-              Descrição
-              <textarea
-                required
-                name="description"
-                defaultValue={o?.description}
-              />
-            </label>
-            <label>
-              Prazo
-              <input
-                required
-                name="due"
-                type="datetime-local"
-                defaultValue={o?.term_date.slice(0, 16)}
-              />
-            </label>
-          </>
-        ) : kind === "confirm" ? (
-          <label>
-            Confirme sua senha para continuar
-            <input required name="password" type="password" />
-          </label>
-        ) : (
-          <>
-            <label>
-              Usuário
-              <input required name="username" defaultValue={u?.username} />
-            </label>
-            {kind === "user" ? (
-              <>
+                </>
+              ) : (
                 <label>
-                  Perfil
-                  <select name="role" defaultValue={u?.role}>
-                    <option value="user">Usuário</option>
-                    <option value="admin">Administrador</option>
-                  </select>
+                  Senha atual
+                  <input required type="password" name="current" />
                 </label>
-                <label className="flex">
-                  <input
-                    type="checkbox"
-                    name="active"
-                    defaultChecked={u?.active ?? true}
-                  />
-                  Ativo
-                </label>
-              </>
-            ) : (
+              )}
               <label>
-                Senha atual
-                <input required type="password" name="current" />
+                {u ? "Nova senha (opcional)" : "Senha"}
+                <input
+                  name="password"
+                  autoComplete="new-password"
+                  required={!u}
+                  type="password"
+                  minLength={8}
+                />
               </label>
-            )}
-            <label>
-              {u ? "Nova senha (opcional)" : "Senha"}
-              <input
-                name="password"
-                autoComplete="new-password"
-                required={!u}
-                type="password"
-                minLength={8}
-              />
-            </label>
-          </>
-        )}
-        <button disabled={busy}>
-          {busy ? "Salvando…" : kind === "confirm" ? "Confirmar" : "Salvar"}
-        </button>
+            </>
+          )}
+        </div>
+        {error && <Feedback message={error} />}
+        <div className="dialog-actions">
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={() => {
+              report("");
+              deactivating ? ask(false) : close();
+            }}
+          >
+            {deactivating ? "Voltar" : "Cancelar"}
+          </button>
+          <button disabled={busy}>
+            {busy
+              ? "Salvando…"
+              : deactivating
+                ? "Desativar"
+                : kind === "dismiss"
+                  ? "Remover"
+                  : kind === "confirm"
+                    ? "Confirmar"
+                    : "Salvar"}
+          </button>
+        </div>
       </form>
     </dialog>
   );
@@ -1113,7 +1196,11 @@ function App() {
     [version, bump] = state(0),
     [menu, toggle] = state(""),
     [form, open] = state<any>(),
-    [notice, tell] = state(""),
+    [notice, tell] = state<{
+      message: string;
+      success: boolean;
+      id: number;
+    } | null>(null),
     [from, start] = state(""),
     [to, end] = state("");
   const [page, id] = path.split("/"),
@@ -1167,24 +1254,66 @@ function App() {
   }, []);
   effect(() => {
     if (notice) {
-      const timer = setTimeout(() => tell(""), 4500);
+      const timer = setTimeout(() => tell(null), notice.success ? 4500 : 8500);
       return () => clearTimeout(timer);
     }
   }, [notice]);
-  const act: Action = async (url, body, method) => {
+  const act: Action = async (url, body, method, onError) => {
     try {
       const res = await api(url, body, method);
       bump((n) => n + 1);
+      if (url === "me")
+        login((current) =>
+          current ? { ...current, username: body.username.trim() } : current,
+        );
+      if (url === "logout") tell(null);
       if (
         !url.endsWith("/seen") &&
-        !url.includes("notifications") &&
-        url !== "logout"
-      )
-        tell("Alterações salvas");
+        !url.endsWith("/messages") &&
+        url !== "logout" &&
+        (!url.startsWith("notifications/") ||
+          method === "DELETE" ||
+          url === "notifications/read")
+      ) {
+        const message =
+          url === "me"
+            ? "Perfil atualizado."
+            : url === "notifications/read"
+              ? "Todas as notificações foram marcadas como lidas."
+              : url.startsWith("notifications/")
+                ? "Notificação removida."
+                : url === "users"
+                  ? "Usuário criado."
+                  : url.startsWith("users/")
+                    ? method === "DELETE"
+                      ? "Usuário removido."
+                      : body.active
+                        ? "Usuário atualizado."
+                        : "Usuário desativado."
+                    : url === "transfers"
+                      ? "Transferência criada."
+                      : url.endsWith("/complete")
+                        ? "Transferência concluída."
+                        : url.endsWith("/resolve")
+                          ? "Observação concluída."
+                          : url.endsWith("/reopen")
+                            ? "Observação reaberta."
+                            : url.includes("/observations")
+                              ? method === "DELETE"
+                                ? "Observação arquivada."
+                                : method === "PUT"
+                                  ? "Observação atualizada."
+                                  : "Observação adicionada."
+                              : method === "DELETE"
+                                ? "Transferência arquivada."
+                                : "Transferência atualizada.";
+        tell({ message, success: true, id: Date.now() });
+      }
       return res;
     } catch (e: any) {
-      if (form) window.alert(e.message);
-      else tell(e.message);
+      if (onError) onError(failure(e));
+      else if (!url.endsWith("/seen"))
+        tell({ message: failure(e), success: false, id: Date.now() });
       return null;
     }
   };
@@ -1251,8 +1380,12 @@ function App() {
               className="icon"
               title="Remover"
               onClick={() =>
-                window.confirm("Remover notificação?") &&
-                act("notifications/" + n.id, {}, "DELETE")
+                open({
+                  kind: "dismiss",
+                  title: "Remover notificação?",
+                  url: "notifications/" + n.id,
+                  method: "DELETE",
+                })
               }
             >
               <Trash2 />
@@ -1479,9 +1612,12 @@ function App() {
         <Dialog form={form} close={() => open(null)} users={users} act={act} />
       )}
       {notice && (
-        <div className="toast" role="status">
-          {notice}
-        </div>
+        <Feedback
+          key={notice.id}
+          message={notice.message}
+          success={notice.success}
+          dismiss={() => tell(null)}
+        />
       )}
     </>
   );

@@ -48,9 +48,14 @@ try {
   await a.locator("[name=vehicle]").fill("Test Car");
   await a.locator("[name=plate]").fill("ABC1234");
   await a.locator("[name=participants]").last().waitFor();
+  await a.getByText("Salvar").click();
+  await a.getByText("Selecione ao menos um participante.").waitFor();
+  assert.equal(await a.locator("[name=name]").inputValue(), "Test Client");
   for (const box of await a.locator("[name=participants]").all())
     await box.check();
   await a.getByText("Salvar").click();
+  await a.getByText("Transferência criada.").waitFor();
+  await a.getByLabel("Fechar aviso").click();
   await a.locator(".messages").waitFor();
   const b = await open("Ana", 390);
   await b.getByText("Test Client").first().click();
@@ -69,6 +74,21 @@ try {
       .first()
       .waitFor();
   }
+  await a.locator('nav a[href="#usuarios"]').click();
+  await a
+    .locator(".line")
+    .filter({ hasText: "Ana" })
+    .getByText("Editar")
+    .click();
+  await a.locator("[name=active]").uncheck();
+  await a.getByText("Salvar").click();
+  await a.getByText("Voltar", { exact: true }).click();
+  assert.equal(await a.locator("[name=username]").inputValue(), "Ana");
+  await a.getByText("Cancelar").click();
+  await a.locator('nav a[href="#notificacoes"]').click();
+  await a.locator('.notes [title="Remover"]').first().click();
+  await a.locator("dialog").getByText("Remover", { exact: true }).click();
+  await a.getByText("Notificação removida.").waitFor();
   console.log(
     "PASS desktop and mobile, login, creation, participants and two-way chat",
   );
