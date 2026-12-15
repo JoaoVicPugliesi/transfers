@@ -21,7 +21,10 @@ import {
   TriangleAlert,
   CircleCheck,
   Timer,
-  ArrowUpRight,
+  ArrowRight,
+  CarFront,
+  Eye,
+  EyeOff,
   ChevronLeft,
   ChevronRight,
   Send,
@@ -184,12 +187,29 @@ function Empty({ error }: { error?: string }) {
   );
 }
 function Login({ done }: { done: (u: User) => void }) {
+  const [visible, show] = state(false);
   const [error, set] = state(""),
     [busy, wait] = state(false);
   return (
     <div className="login">
+      <section className="login-intro">
+        <div className="login-logo">
+          <CarFront aria-hidden="true" />
+          <div>
+            <b>Alencar Motors</b>Transferências
+          </div>
+        </div>
+        <div>
+          <span>Gestão de veículos</span>
+          <h1>Acompanhe as transferências.</h1>
+          <p>
+            Consulte prazos, acompanhe cada etapa e converse com a equipe
+            Alencar Motors.
+          </p>
+        </div>
+        <CarFront className="login-car" aria-hidden="true" />
+      </section>
       <form
-        className="card"
         onSubmit={async (e) => {
           e.preventDefault();
           wait(true);
@@ -207,25 +227,36 @@ function Login({ done }: { done: (u: User) => void }) {
           }
         }}
       >
-        <Brand />
-        <h1>Acesse sua conta</h1>
-        <p>Gestão de transferências de veículos</p>
+        <h2>Acesse sua conta</h2>
+        <p>Entre com seu usuário e senha.</p>
         <label>
           Usuário
           <input required autoComplete="username" name="username" />
         </label>
-        <label>
-          Senha
+        <div className="login-password">
+          <label htmlFor="login-password">Senha</label>
           <input
+            id="login-password"
             required
-            type="password"
+            type={visible ? "text" : "password"}
             autoComplete="current-password"
             name="password"
           />
-        </label>
-        {error && <p className="danger">{error}</p>}
-        <button disabled={busy}>
-          {busy ? "Entrando…" : "Entrar"} <ArrowUpRight />
+          <button
+            type="button"
+            aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
+            onClick={() => show(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="danger">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy}>
+          {busy ? "Entrando…" : "Entrar"} <ArrowRight />
         </button>
       </form>
     </div>

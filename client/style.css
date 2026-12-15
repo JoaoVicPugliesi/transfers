@@ -748,21 +748,124 @@ form label:not(.flex) {
 .login {
   min-height: 100dvh;
   display: grid;
-  place-items: center;
-  background:
-    radial-gradient(ellipse at top left, #efe0e6, transparent 55%), #f8f7f8;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #f8f7f8;
+  --accent: #891334;
+}
+.login-intro {
+  background: #481124;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(32px, 7vh, 80px);
+  padding: 6vh 5.7vw;
+}
+.login-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.login-logo b {
+  display: block;
+  font-size: 17px;
+}
+.login-logo svg {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  background: var(--accent);
+  border-radius: 10px;
+}
+.login-intro span {
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.login-intro h1 {
+  font-size: min(5.25vw, 80px);
+  line-height: 1.07;
+  letter-spacing: -0.055em;
+  margin: 16px 0;
+}
+.login-intro p {
+  color: #fae9ef;
+  font-size: clamp(16px, 1.23vw, 20px);
+  max-width: 38ch;
+}
+.login-car {
+  width: clamp(96px, 10vw, 156px);
+  height: auto;
+  stroke-width: 0.65;
+  color: #d78ba4;
 }
 .login form {
-  width: min(400px, 92vw);
-  padding: 32px;
-  overflow: hidden;
+  place-self: center;
+  width: min(400px, 78%);
+  gap: 18px;
+  padding: 32px 0;
 }
-.login .brand {
-  margin: -32px -32px 14px;
-  padding: 38px;
+.login h2 {
+  font-size: 28px;
+  letter-spacing: -0.035em;
 }
-.login p {
-  margin: -12px 0 8px;
+.login h2 + p {
+  margin: -8px 0 0;
+  font-size: 16px;
+}
+.login form label {
+  font-size: 14px;
+}
+.login input {
+  height: 44px;
+  width: 100%;
+}
+.login-password {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+.login-password input {
+  padding-right: 48px;
+}
+.login-password button {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 46px;
+  height: 44px;
+  background: transparent;
+  color: var(--accent);
+}
+.login button[type="submit"] {
+  justify-content: space-between;
+  background: var(--accent);
+  min-height: 46px;
+  margin-top: 4px;
+}
+@media (max-width: 740px) {
+  .login {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .login-intro {
+    padding: 30px 7vw;
+    gap: 25px;
+  }
+  .login-intro h1 {
+    font-size: clamp(32px, 9vw, 48px);
+    margin: 8px 0 0;
+  }
+  .login-intro p,
+  .login-car {
+    display: none;
+  }
+  .login form {
+    align-self: start;
+    width: min(86%, 400px);
+  }
 }
 .toast {
   position: fixed;
