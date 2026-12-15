@@ -38,7 +38,7 @@ import "./style.css";
 type User = {
   id: string;
   username: string;
-  role: "admin" | "user";
+  role: "admin" | "user" | "leader";
   active?: boolean;
 };
 type Transfer = {
@@ -621,7 +621,7 @@ function Detail({
 }) {
   const t: Transfer = data.item,
     path = "transfers/" + t.id,
-    admin = me.role === "admin",
+    admin = manages(me),
     live = t.status !== "concluded";
   const confirm = (title: string, url: string, method = "POST") =>
     open({ title, url, method, kind: "confirm" });
@@ -843,7 +843,14 @@ function Detail({
     </>
   );
 }
-const role = (u: User) => (u.role === "admin" ? "Administrador" : "Usuário");
+const manages = (u?: User | null) =>
+  u?.role === "admin" || u?.role === "leader";
+const role = (u: User) =>
+  u.role === "leader"
+    ? "Líder"
+    : u.role === "admin"
+      ? "Administrador"
+      : "Usuário";
 function Dialog({
   form,
   close,
@@ -903,7 +910,11 @@ function Dialog({
     if (res) {
       close();
       if (kind === "transfer") go("transferencias/" + res.id);
-      if (method === "DELETE" && !url.includes("observations"))
+      if (
+        method === "DELETE" &&
+        url.startsWith("transfers/") &&
+        !url.includes("observations")
+      )
         go("transferencias");
       if (kind === "profile") location.reload();
     }
@@ -1075,7 +1086,7 @@ function App() {
     [from, start] = state(""),
     [to, end] = state("");
   const [page, id] = path.split("/"),
-    admin = me?.role === "admin",
+    admin = manages(me),
     detail = page === "transferencias" && !!id,
     dash = page === "inicio",
     listing = ["transferencias", "minhas"].includes(page) && !detail;
@@ -1394,14 +1405,37 @@ function App() {
                   <b>{u.username}</b>
                   <span>{role(u)}</span>
                   <small>{u.active ? "Ativo" : "Inativo"}</small>
-                  <button
-                    className="ghost"
-                    onClick={() =>
-                      open({ title: "Editar usuário", kind: "user", u })
-                    }
-                  >
-                    <Pencil /> Editar
-                  </button>
+                  {u.role !== "leader" && (
+                    <div className="flex">
+                      <button
+                        className="ghost"
+                        onClick={() =>
+                          open({ title: "Editar usuário", kind: "user", u })
+                        }
+                      >
+                        <Pencil /> Editar
+                      </button>
+                      {me.role === "leader" && u.id !== me.id && (
+                        <button
+                          className="ghost danger"
+                          aria-label={"Remover " + u.username}
+                          onClick={() =>
+                            open({
+                              kind: "confirm",
+                              title:
+                                "Remover " +
+                                u.username +
+                                "? O acesso será encerrado e o histórico será mantido.",
+                              method: "DELETE",
+                              url: "users/" + u.id,
+                            })
+                          }
+                        >
+                          <Trash2 /> Remover
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </article>

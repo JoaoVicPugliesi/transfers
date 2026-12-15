@@ -179,6 +179,7 @@ export function createApp(
       true,
     );
     route("GET", "/users", "users");
+    route("DELETE", "/users/:userId", "removeUser", confirm, true);
     route("POST", "/users", "saveUser", user.required());
     route("PUT", "/users/:userId", "saveUser", user);
     route("GET", "/notifications", "notifications");

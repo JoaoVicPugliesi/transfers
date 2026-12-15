@@ -31,6 +31,8 @@ test("Fastify and PostgreSQL lifecycle", async () => {
   );
   await script("supabase/migrations/20261214183945_transfer_workspace.sql");
   await script("supabase/migrations/20261214191805_transfer_seller.sql");
+  await script("supabase/migrations/20261215134018_leader_enum.sql");
+  await script("supabase/migrations/20261215134023_leader_removal.sql");
   await db.exec("set role service_role");
   const app = createApp(async (op, p) => {
     try {
@@ -159,7 +161,33 @@ test("Fastify and PostgreSQL lifecycle", async () => {
   await fresh("/me", undefined, 401);
   await admin("/me", { username: "Manager", current: password }, 200, "PUT");
   assert.equal((await admin("/me")).username, "Manager");
-  await admin("/logout", {});
+  await db.query(
+    "insert into users(username,password,role) select 'Leader',password,'leader' from users where username='Manager'",
+  );
+  const leader = await login("Leader");
+  const target = "/users/" + (await a("/me")).id;
+  const self = "/users/" + (await leader("/me")).id;
+  await admin(
+    self,
+    { username: "Leader", role: "admin", active: false },
+    403,
+    "PUT",
+  );
+  await admin(target, { password }, 403, "DELETE");
+  await leader(self, { password }, 403, "DELETE");
+  await leader(target, { password: "wrong" }, 403, "DELETE");
+  await leader(target, { password }, 200, "DELETE");
+  await a("/me", undefined, 401);
+  assert.equal((await leader(path)).messages.length, 2);
+  assert(!(await leader("/users")).some((u: any) => u.username === "Ana"));
+  await admin(
+    target,
+    { username: "Ana", active: true, role: "user" },
+    404,
+    "PUT",
+  );
+  const adminId = (await admin("/me")).id;
+  await leader("/users/" + adminId, { password }, 200, "DELETE");
   await admin("/me", undefined, 401);
   await app.close();
   await db.close();

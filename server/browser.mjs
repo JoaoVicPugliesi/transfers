@@ -11,11 +11,13 @@ for (const f of [
   "fixture.sql",
   "supabase/migrations/20261214183945_transfer_workspace.sql",
   "supabase/migrations/20261214191805_transfer_seller.sql",
+  "supabase/migrations/20261215134018_leader_enum.sql",
+  "supabase/migrations/20261215134023_leader_removal.sql",
 ])
   await db.exec(readFileSync(f, "utf8"));
 const pass = "isolated-test-password";
 await db.query(
-  "insert into users(username,password,role) values('Admin',$1,'admin'),('Ana',$1,'user')",
+  "insert into users(username,password,role) values('Admin',$1,'leader'),('Ana',$1,'user')",
   [await argon.hash(pass)],
 );
 const app = createApp(
